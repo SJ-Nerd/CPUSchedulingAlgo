@@ -1,0 +1,203 @@
+CPUSchedulerFX/
+├── Main.java                   // Launches the JavaFX app
+├── SchedulerController.java   // Handles GUI logic
+├── SchedulerView.fxml         // FXML layout file
+├── model/
+│   ├── Process.java
+│   └── Scheduler.java (+ FCFS, RR, etc.)
+
+/* Main.java */
+            <Label text="Arrival Time:"/>
+            <TextField fx:id="arrivalField"/>
+        </VBox>
+        <VBox spacing="5">
+            <Label text="Burst Time:"/>
+            <TextField fx:id="burstField"/>
+        </VBox>
+        <VBox spacing="5">
+            <Label text="Priority:"/>
+            <TextField fx:id="priorityField"/>
+        </VBox>
+        <Button text="Add Process" onAction="#handleAddProcess"/>
+    </HBox>
+
+    <TableView fx:id="processTable" prefHeight="150">
+        <columns>
+            <TableColumn fx:id="idCol" text="PID"/>
+            <TableColumn fx:id="arrivalCol" text="Arrival"/>
+            <TableColumn fx:id="burstCol" text="Burst"/>
+            <TableColumn fx:id="priorityCol" text="Priority"/>
+        </columns>
+    </TableView>
+
+    <HBox spacing="10">
+        <Label text="Algorithm:"/>
+        <ComboBox fx:id="algorithmBox"/>
+        <Label text="Quantum (if RR):"/>
+        <TextField fx:id="quantumField"/>
+        <Button text="Run Simulation" onAction="#handleRunSimulation"/>
+    </HBox>
+
+    <Label text="Gantt Chart:"/>
+    <HBox fx:id="ganttChart" spacing="2"/>
+
+    <Label fx:id="metricsLabel" text="Performance Metrics will appear here."/>
+</VBox>
+
+/* SchedulerController.java */
+Here's a partial controller:
+import javafx.collections.*;
+import javafx.fxml.FXML;
+import javafx.scene.control.*;
+import javafx.scene.layout.HBox;
+import javafx.scene.text.Text;
+import model.*;
+
+import java.util.*;
+import javafx.application.Application;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Scene;
+import javafx.stage.Stage;
+
+public class Main extends Application {
+    @Override
+    public void start(Stage primaryStage) throws Exception {
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("SchedulerView.fxml"));
+        Scene scene = new Scene(loader.load());
+        primaryStage.setTitle("CPU Scheduling Simulator");
+        primaryStage.setScene(scene);
+        primaryStage.show();
+    }
+
+    public static void main(String[] args) {
+        launch(args);
+    }
+}
+
+/* SchedulerView.fxml */
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml"
+      fx:controller="SchedulerController" spacing="10" padding="20">
+
+    <Label text="CPU Scheduling Simulator" style="-fx-font-size: 18px;"/>
+
+    <HBox spacing="10">
+        <VBox spacing="5">
+
+public class SchedulerController {
+
+    @FXML private TextField arrivalField, burstField, priorityField, quantumField;
+    @FXML private ComboBox<String> algorithmBox;
+    @FXML private TableView<Process> processTable;
+    @FXML private TableColumn<Process, Integer> idCol, arrivalCol, burstCol, priorityCol;
+    @FXML private HBox ganttChart;
+    @FXML private Label metricsLabel;
+
+    private ObservableList<Process> processList = FXCollections.observableArrayList();
+    private int pidCounter = 1;
+
+    @FXML
+    public void initialize() {
+        idCol.setCellValueFactory(data -> new javafx.beans.property.SimpleIntegerProperty(data.getValue().id).asObject());
+        arrivalCol.setCellValueFactory(data -> new javafx.beans.property.SimpleIntegerProperty(data.getValue().arrivalTime).asObject());
+        burstCol.setCellValueFactory(data -> new javafx.beans.property.SimpleIntegerProperty(data.getValue().burstTime).asObject());
+        priorityCol.setCellValueFactory(data -> new javafx.beans.property.SimpleIntegerProperty(data.getValue().priority).asObject());
+
+        processTable.setItems(processList);
+        algorithmBox.getItems().addAll("FCFS", "SPN", "SRT", "RR", "Priority");
+        algorithmBox.getSelectionModel().selectFirst();
+    }
+
+    @FXML
+    public void handleAddProcess() {
+        try {
+            int at = Integer.parseInt(arrivalField.getText());
+            int bt = Integer.parseInt(burstField.getText());
+            int pr = Integer.parseInt(priorityField.getText());
+
+            Process p = new Process(pidCounter++, at, bt, pr);
+            processList.add(p);
+
+            arrivalField.clear();
+            burstField.clear();
+            priorityField.clear();
+        } catch (NumberFormatException e) {
+            showAlert("Invalid input");
+        }
+    }
+
+    @FXML
+    public void handleRunSimulation() {
+        List<Process> processes = new ArrayList<>();
+        for (Process p : processList) {
+            processes.add(new Process(p.id, p.arrivalTime, p.burstTime, p.priority)); // Copy to avoid side effects
+        }
+
+        Scheduler scheduler;
+        String algo = algorithmBox.getValue();
+        switch (algo) {
+            case "FCFS":
+                scheduler = new FCFS();
+                break;
+            case "SPN":
+                scheduler = new SPN();
+                break;
+            case "SRT":
+                scheduler = new SRT();
+                break;
+            case "RR":
+                try {
+                    int q = Integer.parseInt(quantumField.getText());
+                    scheduler = new RoundRobin(q);
+                } catch (Exception e) {
+                    showAlert("Enter valid quantum!");
+                    return;
+                }
+                break;
+            case "Priority":
+                scheduler = new PriorityScheduling();
+                break;
+            default:
+                showAlert("Unknown algorithm");
+                return;
+        }
+
+        List<Process> scheduled = scheduler.schedule(processes);
+
+        // Draw Gantt Chart
+        ganttChart.getChildren().clear();
+        for (Process p : scheduled) {
+            Text t = new Text("P" + p.id + " ");
+            t.setStyle("-fx-border-color: black; -fx-padding: 5;");
+            ganttChart.getChildren().add(t);
+        }
+
+        // Show metrics
+        double totalWT = 0, totalTAT = 0, totalRT = 0;
+        for (Process p : processes) {
+            p.turnaroundTime = p.completionTime - p.arrivalTime;
+            p.waitingTime = p.turnaroundTime - p.burstTime;
+            p.responseTime = p.startTime - p.arrivalTime;
+
+            totalWT += p.waitingTime;
+            totalTAT += p.turnaroundTime;
+            totalRT += p.responseTime;
+        }
+
+        int n = processes.size();
+        metricsLabel.setText(String.format("Avg WT: %.2f | TAT: %.2f | RT: %.2f",
+                totalWT / n, totalTAT / n, totalRT / n));
+    }
+
+    private void showAlert(String msg) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.setContentText(msg);
+        alert.showAndWait();
+    }
+}
+
+
